@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { api, getToken, setToken } from '@/lib/api';
-import { getSocket, resetSocket } from '@/lib/socket';
+import { api } from '@/lib/api';
 
 type Channel = { id: string; name: string; isPrivate: boolean; createdAt: string };
 
@@ -34,8 +33,7 @@ export default function AppPage() {
   useEffect(() => {
     (async () => {
       try {
-        if (!getToken()) throw new Error('Not logged in. Go to /login');
-        const chans = await api<Channel[]>('/channels');
+        const chans = await api<Channel[]>('/api/channels');
         setChannels(chans);
         setActiveChannelId(chans[0]?.id ?? null);
       } catch (e: any) {
@@ -48,37 +46,22 @@ export default function AppPage() {
     if (!activeChannelId) return;
     let alive = true;
 
-    (async () => {
+    const load = async () => {
       try {
-        const out = await api<{ items: Message[] }>(`/channels/${activeChannelId}/messages?limit=50`);
+        const out = await api<{ items: Message[] }>(`/api/channels/${activeChannelId}/messages?limit=50`);
         if (!alive) return;
         setMessages(out.items.reverse());
       } catch (e: any) {
         setError(e?.message ?? 'Failed to load messages');
       }
-    })();
-
-    const s = getSocket();
-    s.connect();
-    s.emit('channel:join', activeChannelId);
-
-    const onNew = (msg: Message) => {
-      if (msg.channelId !== activeChannelId) return;
-      if (msg.parentId) return; // main view only
-      setMessages((prev) => [...prev, msg]);
-    };
-    const onReactions = (payload: { messageId: string; reactions: Message['reactions'] }) => {
-      setMessages((prev) => prev.map((m) => (m.id === payload.messageId ? { ...m, reactions: payload.reactions } : m)));
     };
 
-    s.on('message:new', onNew);
-    s.on('message:reactions', onReactions);
+    load();
+    const t = setInterval(load, 2000);
 
     return () => {
       alive = false;
-      s.off('message:new', onNew);
-      s.off('message:reactions', onReactions);
-      s.emit('channel:leave', activeChannelId);
+      clearInterval(t);
     };
   }, [activeChannelId]);
 
@@ -89,9 +72,8 @@ export default function AppPage() {
           <div className="font-semibold">Channels</div>
           <button
             className="text-sm underline"
-            onClick={() => {
-              setToken(null);
-              resetSocket();
+            onClick={async () => {
+              await api('/api/auth/logout', { method: 'POST' });
               location.href = '/';
             }}
           >
@@ -137,7 +119,7 @@ export default function AppPage() {
                   onClick={async () => {
                     const emoji = prompt('Emoji (e.g. 👍)')?.trim();
                     if (!emoji) return;
-                    await api(`/messages/${m.id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) });
+                    await api(`/api/messages/${m.id}/reactions`, { method: 'POST', body: JSON.stringify({ emoji }) });
                   }}
                 >
                   + reaction
@@ -165,7 +147,7 @@ export default function AppPage() {
             const body = text.trim();
             if (!body) return;
             setText('');
-            await api(`/channels/${activeChannelId}/messages`, {
+            await api(`/api/channels/${activeChannelId}/messages`, {
               method: 'POST',
               body: JSON.stringify({ body }),
             });
@@ -203,7 +185,7 @@ function ChannelCreator({ onCreated }: { onCreated: (c: Channel) => void }) {
         const n = name.trim();
         if (!n) return;
         setName('');
-        const c = await api<Channel>(`/channels`, { method: 'POST', body: JSON.stringify({ name: n }) });
+        const c = await api<Channel>(`/api/channels`, { method: 'POST', body: JSON.stringify({ name: n }) });
         onCreated(c);
       }}
     >

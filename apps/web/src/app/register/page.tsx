@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { api, setToken } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
 export default function RegisterPage() {
@@ -21,11 +21,10 @@ export default function RegisterPage() {
           setError(null);
           setLoading(true);
           try {
-            const out = await api<{ token: string }>(`/auth/register`, {
+            await api(`/api/auth/register`, {
               method: 'POST',
               body: JSON.stringify({ email, password, displayName }),
             });
-            setToken(out.token);
             router.push('/app');
           } catch (e: any) {
             setError(e?.message ?? 'Registration failed');

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
-import { getSocket } from '@/lib/socket';
+// realtime disabled on Vercel MVP
 
 type Message = {
   id: string;
@@ -39,9 +39,9 @@ export default function ThreadPage() {
 
     (async () => {
       try {
-        const p = await api<Message>(`/messages/${parentId}`);
+        const p = await api<Message>(`/api/messages/${parentId}`);
         const repliesOut = await api<{ items: Message[] }>(
-          `/channels/${channelId}/messages?limit=100&parentId=${encodeURIComponent(parentId!)}`
+          `/api/channels/${channelId}/messages?limit=100&parentId=${encodeURIComponent(parentId!)}`
         );
         if (!alive) return;
         setParent(p);
@@ -51,21 +51,23 @@ export default function ThreadPage() {
       }
     })();
 
-    const s = getSocket();
-    s.connect();
-    s.emit('thread:join', parentId);
-
-    const onReply = (msg: Message) => {
-      if (msg.parentId !== parentId) return;
-      setReplies((prev) => [...prev, msg]);
+    const load = async () => {
+      try {
+        const repliesOut = await api<{ items: Message[] }>(
+          `/api/channels/${channelId}/messages?limit=100&parentId=${encodeURIComponent(parentId!)}`
+        );
+        if (!alive) return;
+        setReplies(repliesOut.items.reverse());
+      } catch (e: any) {
+        setError(e?.message ?? 'Failed to load thread');
+      }
     };
 
-    s.on('thread:reply', onReply);
+    const t = setInterval(load, 2000);
 
     return () => {
       alive = false;
-      s.off('thread:reply', onReply);
-      s.emit('thread:leave', parentId);
+      clearInterval(t);
     };
   }, [ready, channelId, parentId]);
 
@@ -110,7 +112,7 @@ export default function ThreadPage() {
           const body = text.trim();
           if (!body) return;
           setText('');
-          await api(`/channels/${channelId}/messages`, {
+          await api(`/api/channels/${channelId}/messages`, {
             method: 'POST',
             body: JSON.stringify({ body, parentId }),
           });

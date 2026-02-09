@@ -1,0 +1,6 @@
+{
+  "buildCommand": "npm -w apps/web run build",
+  "outputDirectory": "apps/web/.next",
+  "framework": "nextjs",
+  "installCommand": "npm install"
+}
